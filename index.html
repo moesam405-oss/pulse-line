@@ -1,0 +1,1296 @@
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>خط النبض - Pulse Line</title>
+  <!-- خطوط عربية عصرية وواضحة تدعم الطابع الرقمي والبيكسل -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0e17;
+      font-family: 'Cairo', sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* طبقة مسح تلفزيوني خفيفة لإعطاء طابع الشاشات الكلاسيكية */
+    .crt-scanlines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%,
+        rgba(0, 0, 0, 0.16) 50%
+      );
+      background-size: 100% 4px;
+      z-index: 5;
+    }
+
+    /* واجهة المستخدم العلوية (HUD) */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 10;
+      pointer-events: none;
+      gap: 12px;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .pixel-box {
+      background: rgba(15, 23, 42, 0.85);
+      border: 3px solid #38bdf8;
+      box-shadow: 0 4px 0 #020617, inset 0 0 0 2px rgba(255,255,255,0.08);
+      border-radius: 6px;
+      padding: 6px 14px;
+      backdrop-filter: blur(4px);
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      font-weight: 800;
+      display: block;
+      line-height: 1.1;
+    }
+
+    .stat-value {
+      font-family: 'Silkscreen', 'Cairo', monospace;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.5px;
+    }
+
+    #combo-badge {
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      border: 3px solid #fef08a;
+      color: #fff;
+      font-family: 'Silkscreen', monospace;
+      font-weight: 700;
+      font-size: 1.15rem;
+      padding: 6px 12px;
+      border-radius: 6px;
+      box-shadow: 0 4px 0 #7c2d12;
+      transform: scale(0.95);
+      transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: none;
+    }
+
+    #combo-badge.active {
+      display: inline-block;
+      transform: scale(1.05);
+    }
+
+    /* شريط الاستقرار */
+    .stability-wrapper {
+      min-width: 170px;
+      max-width: 240px;
+    }
+
+    .stability-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .stability-bar-bg {
+      width: 100%;
+      height: 14px;
+      background: #0f172a;
+      border: 2px solid #475569;
+      border-radius: 3px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #stability-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #22c55e, #38bdf8);
+      transition: width 0.08s linear, background-color 0.2s ease;
+    }
+
+    #stability-fill.warning {
+      background: linear-gradient(90deg, #ef4444, #f97316);
+      animation: pulseWarn 0.35s infinite alternate;
+    }
+
+    @keyframes pulseWarn {
+      from { opacity: 1; }
+      to { opacity: 0.55; }
+    }
+
+    /* زر الصوت */
+    #mute-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(15, 23, 42, 0.9);
+      border: 3px solid #64748b;
+      color: #f8fafc;
+      border-radius: 6px;
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      box-shadow: 0 4px 0 #020617;
+      transition: transform 0.1s, border-color 0.2s;
+    }
+
+    #mute-btn:hover {
+      border-color: #38bdf8;
+    }
+
+    #mute-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #020617;
+    }
+
+    /* النوافذ المنبثقة (شاشة البداية ونهاية اللعبة) */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: rgba(7, 10, 19, 0.72);
+      backdrop-filter: blur(5px);
+      padding: 20px;
+    }
+
+    .overlay-screen.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      background: #111827;
+      border: 4px solid #38bdf8;
+      box-shadow: 0 10px 0 #020617, 0 0 35px rgba(56, 189, 248, 0.3);
+      border-radius: 12px;
+      padding: 28px 24px;
+      max-width: 460px;
+      width: 100%;
+      text-align: center;
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.88); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .game-title {
+      font-size: 2.3rem;
+      font-weight: 900;
+      margin: 0 0 6px 0;
+      background: linear-gradient(90deg, #fde047, #38bdf8, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 4px 18px rgba(56, 189, 248, 0.25);
+    }
+
+    .subtitle {
+      font-size: 0.95rem;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+      line-height: 1.6;
+    }
+
+    .rules-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 22px;
+      text-align: right;
+    }
+
+    .rule-item {
+      background: rgba(30, 41, 59, 0.85);
+      border: 2px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+    }
+
+    .rule-icon {
+      font-size: 1.3rem;
+      flex-shrink: 0;
+    }
+
+    /* أزرار اللعب */
+    .pixel-btn {
+      cursor: pointer;
+      width: 100%;
+      padding: 14px 24px;
+      font-family: 'Cairo', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #090d16;
+      background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+      border: 3px solid #fef9c3;
+      border-radius: 8px;
+      box-shadow: 0 6px 0 #92400e, 0 0 20px rgba(250, 204, 21, 0.4);
+      transition: transform 0.08s, filter 0.15s;
+    }
+
+    .pixel-btn:hover {
+      filter: brightness(1.07);
+    }
+
+    .pixel-btn:active {
+      transform: translateY(5px);
+      box-shadow: 0 1px 0 #92400e;
+    }
+
+    .gameover-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 18px 0 22px 0;
+    }
+
+    .go-stat-box {
+      background: #1e293b;
+      border: 2px solid #475569;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .go-reason {
+      display: inline-block;
+      background: rgba(239, 68, 68, 0.2);
+      border: 2px solid #ef4444;
+      color: #fca5a5;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 600px) {
+      #hud {
+        padding: 10px 12px;
+      }
+      .stat-value {
+        font-size: 1.05rem;
+      }
+      .stability-wrapper {
+        min-width: 135px;
+      }
+      .game-title {
+        font-size: 1.9rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- لوحة الرسم الرئيسية للعبة -->
+    <canvas id="gameCanvas"></canvas>
+    <div class="crt-scanlines"></div>
+
+    <!-- واجهة المعلومات أثناء اللعب -->
+    <div id="hud">
+      <div class="hud-group">
+        <div class="pixel-box">
+          <span class="stat-label">النقاط</span>
+          <span id="score-display" class="stat-value">0</span>
+        </div>
+        <div class="pixel-box">
+          <span class="stat-label">أعلى نتيجة</span>
+          <span id="highscore-display" class="stat-value">0</span>
+        </div>
+        <div id="combo-badge">x1</div>
+      </div>
+
+      <div class="hud-group">
+        <div class="pixel-box stability-wrapper">
+          <div class="stability-header">
+            <span class="stat-label">شريط الاستقرار</span>
+            <span id="theme-badge" class="stat-label" style="color:#fde047;">الليل</span>
+          </div>
+          <div class="stability-bar-bg">
+            <div id="stability-fill"></div>
+          </div>
+        </div>
+        <button id="mute-btn" title="كتم / تشغيل الصوت" aria-label="تبديل الصوت">🔊</button>
+      </div>
+    </div>
+
+    <!-- شاشة البداية -->
+    <div id="start-screen" class="overlay-screen">
+      <div class="modal-card">
+        <h1 class="game-title">⚡ خط النبض</h1>
+        <p class="subtitle">انطلق بشرارتك الضوئية عبر عالمين متعاكسين في سباق بيكسل لا ينتهي!</p>
+
+        <div class="rules-grid">
+          <div class="rule-item">
+            <span class="rule-icon">👆</span>
+            <div><strong>لمسة واحدة أو زر المسافة:</strong> بدّل مكانك فوراً بين العالم العلوي والسفلي.</div>
+          </div>
+          <div class="rule-item">
+            <span class="rule-icon">🔋</span>
+            <div><strong>حافظ على الاستقرار:</strong> البقاء في جهة واحدة يستنزف الطاقة؛ التبديل المستمر يشحنها!</div>
+          </div>
+          <div class="rule-item">
+            <span class="rule-icon">🔥</span>
+            <div><strong>تفادي وشيك:</strong> القفز قبل العقبة بلحظة يضاعف نقاطك (<span dir="ltr">x2, x3...</span>).</div>
+          </div>
+        </div>
+
+        <button id="start-btn" class="pixel-btn">ابدأ اللعب</button>
+      </div>
+    </div>
+
+    <!-- شاشة نهاية اللعبة -->
+    <div id="gameover-screen" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div id="gameover-reason" class="go-reason">اصطدام بعقبة!</div>
+        <h2 class="game-title" style="font-size: 2rem;">انتهت الجولة</h2>
+
+        <div class="gameover-stats">
+          <div class="go-stat-box">
+            <span class="stat-label">نقاطك الحالية</span>
+            <span id="final-score" class="stat-value" style="font-size:1.5rem; color:#fde047;">0</span>
+          </div>
+          <div class="go-stat-box">
+            <span class="stat-label">أعلى نتيجة</span>
+            <span id="final-highscore" class="stat-value" style="font-size:1.5rem; color:#38bdf8;">0</span>
+          </div>
+        </div>
+
+        <button id="restart-btn" class="pixel-btn">إعادة اللعب</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * محرك الصوت الكلاسيكي (Web Audio API Chiptune Synthesizer)
+     * يولّد مؤثرات صوتية وإيقاع نبض ديناميكي بدون الحاجة لأي ملفات صوت خارجية
+     * ============================================================================
+     */
+    class RetroAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.beatTimer = 0;
+        this.step = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playTone(freq, type, duration, volume = 0.15, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+          }
+
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {
+          // تجاهل أخطاء الصوت في حال عدم تفاعل المستخدم بعد
+        }
+      }
+
+      playSwitch(isTop) {
+        if (isTop) {
+          this.playTone(340, 'square', 0.09, 0.12, 680);
+        } else {
+          this.playTone(540, 'square', 0.09, 0.12, 270);
+        }
+      }
+
+      playShard() {
+        this.playTone(780, 'triangle', 0.07, 0.15, 1180);
+        setTimeout(() => this.playTone(1180, 'square', 0.09, 0.1, 1560), 45);
+      }
+
+      playNearMiss(combo) {
+        const base = 520 + Math.min(combo * 60, 480);
+        this.playTone(base, 'sawtooth', 0.14, 0.14, base * 1.5);
+      }
+
+      playLevelUp() {
+        const notes = [440, 554, 659, 880];
+        notes.forEach((n, idx) => {
+          setTimeout(() => this.playTone(n, 'square', 0.12, 0.12), idx * 65);
+        });
+      }
+
+      playCrash() {
+        this.playTone(180, 'sawtooth', 0.35, 0.25, 38);
+        this.playTone(110, 'square', 0.4, 0.22, 28);
+      }
+
+      updatePulseMusic(dt, speedRatio) {
+        if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+        const interval = Math.max(0.14, 0.28 - speedRatio * 0.09);
+        this.beatTimer += dt;
+        if (this.beatTimer >= interval) {
+          this.beatTimer = 0;
+          const bassNotes = [110, 110, 146.83, 130.81, 110, 164.81, 146.83, 98];
+          const note = bassNotes[this.step % bassNotes.length];
+          this.playTone(note, 'triangle', interval * 0.75, 0.06);
+          if (this.step % 4 === 2) {
+            this.playTone(note * 2, 'square', 0.04, 0.03);
+          }
+          this.step++;
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * لوحات الألوان المتغيرة تدريجياً كل 1000 نقطة
+     * ============================================================================
+     */
+    const COLOR_THEMES = [
+      {
+        name: 'الليل',
+        topBg: '#1e293b',
+        bottomBg: '#090d16',
+        topGrid: 'rgba(148, 163, 184, 0.08)',
+        bottomGrid: 'rgba(56, 189, 248, 0.07)',
+        lineColor: '#38bdf8',
+        lineGlow: 'rgba(56, 189, 248, 0.5)',
+        sparkTop: '#fde047',
+        sparkBottom: '#38bdf8',
+        spikeTop: '#f43f5e',
+        spikeBottom: '#fb7185',
+        shardColor: '#34d399'
+      },
+      {
+        name: 'الغروب',
+        topBg: '#431407',
+        bottomBg: '#18091c',
+        topGrid: 'rgba(251, 146, 60, 0.1)',
+        bottomGrid: 'rgba(232, 121, 249, 0.08)',
+        lineColor: '#fb923c',
+        lineGlow: 'rgba(251, 146, 60, 0.55)',
+        sparkTop: '#fef08a',
+        sparkBottom: '#f472b6',
+        spikeTop: '#ef4444',
+        spikeBottom: '#e879f9',
+        shardColor: '#38bdf8'
+      },
+      {
+        name: 'النيون',
+        topBg: '#064e3b',
+        bottomBg: '#021712',
+        topGrid: 'rgba(52, 211, 153, 0.1)',
+        bottomGrid: 'rgba(16, 185, 129, 0.08)',
+        lineColor: '#10b981',
+        lineGlow: 'rgba(16, 185, 129, 0.55)',
+        sparkTop: '#fef08a',
+        sparkBottom: '#6ee7b7',
+        spikeTop: '#f43f5e',
+        spikeBottom: '#f97316',
+        shardColor: '#fde047'
+      },
+      {
+        name: 'السايبر',
+        topBg: '#3b0764',
+        bottomBg: '#130424',
+        topGrid: 'rgba(216, 180, 254, 0.1)',
+        bottomGrid: 'rgba(244, 63, 94, 0.09)',
+        lineColor: '#f43f5e',
+        lineGlow: 'rgba(244, 63, 94, 0.6)',
+        sparkTop: '#38bdf8',
+        sparkBottom: '#fde047',
+        spikeTop: '#fbbf24',
+        spikeBottom: '#fb7185',
+        shardColor: '#22d3ee'
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * منطق اللعبة الرئيسي (Pulse Line Game Engine)
+     * ============================================================================
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const audio = new RetroAudioEngine();
+
+    // عناصر واجهة المستخدم
+    const scoreDisplay = document.getElementById('score-display');
+    const highscoreDisplay = document.getElementById('highscore-display');
+    const comboBadge = document.getElementById('combo-badge');
+    const stabilityFill = document.getElementById('stability-fill');
+    const themeBadge = document.getElementById('theme-badge');
+    const muteBtn = document.getElementById('mute-btn');
+
+    const startScreen = document.getElementById('start-screen');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const gameoverReason = document.getElementById('gameover-reason');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalHighscoreEl = document.getElementById('final-highscore');
+
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+
+    // حالة اللعبة
+    const STORAGE_KEY = 'pulse_line_high_score_v1';
+    let highScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+    highscoreDisplay.textContent = highScore;
+
+    let gameState = 'MENU'; // MENU | PLAYING | GAMEOVER
+    let width = 0;
+    let height = 0;
+    let lineY = 0;
+
+    // متغيرات اللاعب والشرارة
+    const player = {
+      x: 110,
+      size: 22,
+      isTop: true, // true = فوق الخط, false = تحت الخط
+      yOffset: 0,
+      scaleX: 1,
+      scaleY: 1,
+      trail: []
+    };
+
+    // متغيرات اللعب والتقدم
+    let score = 0;
+    let combo = 1;
+    let stability = 100; // من 0 إلى 100
+    let baseSpeed = 360;
+    let currentSpeed = 360;
+    let themeIndex = 0;
+    let bgScroll = 0;
+    let screenShake = 0;
+    let pulseWave = 0;
+
+    // الكيانات في العالم
+    let obstacles = [];
+    let shards = [];
+    let particles = [];
+    let floatingTexts = [];
+    let nextSpawnDist = 0;
+
+    // ضبط أبعاد اللوحة وتجاوبها مع الشاشة
+    function resizeCanvas() {
+      const container = document.getElementById('game-container');
+      width = container.clientWidth;
+      height = container.clientHeight;
+      canvas.width = width;
+      canvas.height = height;
+      lineY = Math.floor(height * 0.52);
+      player.x = Math.max(70, Math.min(150, Math.floor(width * 0.18)));
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // تهيئة جولة جديدة
+    function resetGame() {
+      score = 0;
+      combo = 1;
+      stability = 100;
+      baseSpeed = Math.max(330, Math.min(420, width * 0.35));
+      currentSpeed = baseSpeed;
+      themeIndex = 0;
+      screenShake = 0;
+
+      player.isTop = true;
+      player.yOffset = 0;
+      player.scaleX = 1;
+      player.scaleY = 1;
+      player.trail = [];
+
+      obstacles = [];
+      shards = [];
+      particles = [];
+      floatingTexts = [];
+      nextSpawnDist = 280;
+
+      updateHUD();
+    }
+
+    // تبديل مكان الشرارة بين الأعلى والأسفل
+    function switchLane() {
+      if (gameState !== 'PLAYING') return;
+
+      const wasTop = player.isTop;
+      player.isTop = !player.isTop;
+
+      // تأثير مطاطي بصري (Squash & Stretch)
+      player.scaleX = 0.55;
+      player.scaleY = 1.65;
+
+      // إعادة شحن شريط الاستقرار عند التبديل
+      stability = Math.min(100, stability + 28);
+
+      // فحص "التفادي الوشيك" (Near Miss) لزيادة المضاعف
+      let triggeredNearMiss = false;
+      const nearMissRange = 95;
+      for (const obs of obstacles) {
+        if (!obs.nearMissed && obs.isTop === wasTop) {
+          const distAhead = obs.x - (player.x + player.size);
+          if (distAhead > -15 && distAhead <= nearMissRange) {
+            obs.nearMissed = true;
+            triggeredNearMiss = true;
+          }
+        }
+      }
+
+      if (triggeredNearMiss) {
+        combo = Math.min(10, combo + 1);
+        const bonus = 25 * combo;
+        score += bonus;
+        audio.playNearMiss(combo);
+        spawnFloatingText(`تفادي وشيك! +${bonus}`, player.x + 20, lineY + (player.isTop ? -45 : 55), '#fde047');
+        screenShake = 5;
+      } else {
+        audio.playSwitch(player.isTop);
+      }
+
+      // إطلاق جزيئات بيكسل عند التبديل
+      const theme = COLOR_THEMES[themeIndex];
+      const burstColor = player.isTop ? theme.sparkTop : theme.sparkBottom;
+      spawnParticles(player.x + player.size / 2, lineY, burstColor, 10);
+      pulseWave = 1.0;
+    }
+
+    // توليد العقبات وشظايا الطاقة
+    function spawnPattern() {
+      const patternRoll = Math.random();
+      const isTop = Math.random() < 0.5;
+
+      if (patternRoll < 0.45) {
+        // نمط 1: مسامير بيكسل مفردة أو مزدوجة على جهة واحدة
+        const count = Math.random() < 0.45 ? 2 : 1;
+        const obsWidth = count * 26;
+        const obsHeight = 32;
+        obstacles.push({
+          type: 'spike',
+          x: width + 40,
+          width: obsWidth,
+          height: obsHeight,
+          isTop: isTop,
+          nearMissed: false
+        });
+
+        // وضع شظية طاقة في الجهة المقابلة لتشجيع التبديل
+        if (Math.random() < 0.75) {
+          shards.push({
+            x: width + 40 + obsWidth / 2,
+            isTop: !isTop,
+            size: 14,
+            collected: false,
+            bobOffset: Math.random() * Math.PI * 2
+          });
+        }
+      } else if (patternRoll < 0.78) {
+        // نمط 2: كتلة ليزر متتالية مع معكوسها بعد مسافة قصيرة (إيقاع سريع)
+        const gap = Math.max(175, currentSpeed * 0.44);
+        obstacles.push({
+          type: 'laser',
+          x: width + 40,
+          width: 34,
+          height: 44,
+          isTop: isTop,
+          nearMissed: false
+        });
+        obstacles.push({
+          type: 'laser',
+          x: width + 40 + gap,
+          width: 34,
+          height: 44,
+          isTop: !isTop,
+          nearMissed: false
+        });
+        shards.push({
+          x: width + 40 + gap * 0.5,
+          isTop: !isTop,
+          size: 14,
+          collected: false,
+          bobOffset: 0
+        });
+        nextSpawnDist += gap * 0.65;
+      } else {
+        // نمط 3: بوابة مزدوجة (عقبتان متقابلتان إحداهما قصيرة والأخرى طويلة)
+        obstacles.push({
+          type: 'laser',
+          x: width + 40,
+          width: 28,
+          height: 52,
+          isTop: isTop,
+          nearMissed: false
+        });
+        shards.push({
+          x: width + 54,
+          isTop: !isTop,
+          size: 15,
+          collected: false,
+          bobOffset: 1.2
+        });
+      }
+    }
+
+    function spawnParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 50 + Math.random() * 190;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: Math.floor(3 + Math.random() * 5),
+          color,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6
+        });
+      }
+    }
+
+    function spawnFloatingText(text, x, y, color) {
+      floatingTexts.push({
+        text,
+        x,
+        y,
+        vy: -45,
+        color,
+        life: 0.85
+      });
+    }
+
+    // إنهاء الجولة وعرض النتيجة
+    function triggerGameOver(reasonText) {
+      if (gameState === 'GAMEOVER') return;
+      gameState = 'GAMEOVER';
+      screenShake = 14;
+      audio.playCrash();
+
+      const theme = COLOR_THEMES[themeIndex];
+      const playerY = player.isTop ? lineY - player.size / 2 : lineY + player.size / 2;
+      spawnParticles(player.x + player.size / 2, playerY, theme.sparkTop, 28);
+
+      const finalIntScore = Math.floor(score);
+      if (finalIntScore > highScore) {
+        highScore = finalIntScore;
+        localStorage.setItem(STORAGE_KEY, highScore.toString());
+      }
+
+      updateHUD();
+      gameoverReason.textContent = reasonText;
+      finalScoreEl.textContent = finalIntScore;
+      finalHighscoreEl.textContent = highScore;
+
+      setTimeout(() => {
+        gameoverScreen.classList.remove('hidden');
+      }, 320);
+    }
+
+    function updateHUD() {
+      const intScore = Math.floor(score);
+      scoreDisplay.textContent = intScore;
+      highscoreDisplay.textContent = Math.max(highScore, intScore);
+
+      if (combo > 1) {
+        comboBadge.textContent = `x${combo}`;
+        comboBadge.classList.add('active');
+      } else {
+        comboBadge.classList.remove('active');
+      }
+
+      stabilityFill.style.width = `${Math.max(0, Math.min(100, stability))}%`;
+      if (stability < 30) {
+        stabilityFill.classList.add('warning');
+      } else {
+        stabilityFill.classList.remove('warning');
+      }
+
+      themeBadge.textContent = COLOR_THEMES[themeIndex].name;
+    }
+
+    /**
+     * ============================================================================
+     * حلقة التحديث الفيزيائي والمنطقي (Update Loop)
+     * ============================================================================
+     */
+    function update(dt) {
+      // تحديث الجزيئات والنصوص الطافية حتى في لحظة التصادم
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      if (screenShake > 0) {
+        screenShake = Math.max(0, screenShake - dt * 38);
+      }
+
+      if (pulseWave > 0) {
+        pulseWave = Math.max(0, pulseWave - dt * 3.5);
+      }
+
+      if (gameState !== 'PLAYING') {
+        bgScroll = (bgScroll + 60 * dt) % 40;
+        return;
+      }
+
+      // زيادة النقاط والسرعة تدريجياً
+      score += dt * 48 * combo;
+      const newThemeIndex = Math.floor(score / 1000) % COLOR_THEMES.length;
+      if (newThemeIndex !== themeIndex) {
+        themeIndex = newThemeIndex;
+        audio.playLevelUp();
+        spawnFloatingText(`مرحلة جديدة: ${COLOR_THEMES[themeIndex].name}!`, width / 2, lineY - 70, '#38bdf8');
+      }
+
+      const speedBonus = Math.min(340, Math.floor(score / 150) * 14);
+      currentSpeed = baseSpeed + speedBonus;
+      bgScroll = (bgScroll + currentSpeed * dt) % 40;
+
+      // تشغيل إيقاع الموسيقى الديناميكي
+      audio.updatePulseMusic(dt, (currentSpeed - baseSpeed) / 340);
+
+      // استنزاف شريط الاستقرار عند البقاء في نفس الجهة
+      const drainRate = 17 + Math.min(10, score / 400);
+      stability -= drainRate * dt;
+      if (stability <= 0) {
+        stability = 0;
+        triggerGameOver('نفدت طاقة الاستقرار! بدّل باستمرار');
+        return;
+      }
+
+      // استعادة الشكل الطبيعي للشرارة بسلاسة
+      player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 16);
+      player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 16);
+
+      // تسجيل أثر ذيل البيكسل للشرارة
+      const currentY = player.isTop
+        ? lineY - player.size
+        : lineY;
+      player.trail.unshift({
+        x: player.x,
+        y: currentY,
+        isTop: player.isTop,
+        alpha: 0.75
+      });
+      if (player.trail.length > 12) player.trail.pop();
+      for (const t of player.trail) {
+        t.x -= currentSpeed * dt;
+        t.alpha -= dt * 2.4;
+      }
+
+      // توليد العقبات
+      nextSpawnDist -= currentSpeed * dt;
+      if (nextSpawnDist <= 0) {
+        spawnPattern();
+        const minGap = Math.max(210, 320 - speedBonus * 0.25);
+        nextSpawnDist = minGap + Math.random() * 170;
+      }
+
+      // مربع تصادم اللاعب (مع هامش تسامح بسيط لجعل اللعب عادلاً وممتعاً)
+      const pad = 4;
+      const pRect = {
+        left: player.x + pad,
+        right: player.x + player.size - pad,
+        top: (player.isTop ? lineY - player.size : lineY) + pad,
+        bottom: (player.isTop ? lineY : lineY + player.size) - pad
+      };
+
+      // تحديث العقبات وفحص التصادم
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+        obs.x -= currentSpeed * dt;
+
+        const oRect = {
+          left: obs.x + 3,
+          right: obs.x + obs.width - 3,
+          top: (obs.isTop ? lineY - obs.height : lineY) + 3,
+          bottom: (obs.isTop ? lineY : lineY + obs.height) - 3
+        };
+
+        const hit =
+          pRect.left < oRect.right &&
+          pRect.right > oRect.left &&
+          pRect.top < oRect.bottom &&
+          pRect.bottom > oRect.top;
+
+        if (hit) {
+          triggerGameOver('اصطدام بعقبة في المسار!');
+          return;
+        }
+
+        // إعادة المضاعف إلى 1 إذا مرّت عقبة في نفس الجهة دون تفادي وشيك قريب
+        if (obs.x + obs.width < 0) {
+          obstacles.splice(i, 1);
+        }
+      }
+
+      // تحديث شظايا الطاقة وجمعها
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i];
+        s.x -= currentSpeed * dt;
+        s.bobOffset += dt * 6;
+
+        const sy = s.isTop
+          ? lineY - 26 + Math.sin(s.bobOffset) * 4
+          : lineY + 26 + Math.sin(s.bobOffset) * 4;
+
+        const sRect = {
+          left: s.x - s.size,
+          right: s.x + s.size,
+          top: sy - s.size,
+          bottom: sy + s.size
+        };
+
+        const collected =
+          pRect.left < sRect.right &&
+          pRect.right > sRect.left &&
+          pRect.top < sRect.bottom &&
+          pRect.bottom > sRect.top;
+
+        if (collected) {
+          const pts = 50 * combo;
+          score += pts;
+          stability = Math.min(100, stability + 15);
+          audio.playShard();
+          spawnParticles(s.x, sy, COLOR_THEMES[themeIndex].shardColor, 12);
+          spawnFloatingText(`+${pts}`, s.x, sy - 15, COLOR_THEMES[themeIndex].shardColor);
+          shards.splice(i, 1);
+          continue;
+        }
+
+        if (s.x < -30) {
+          shards.splice(i, 1);
+        }
+      }
+
+      updateHUD();
+    }
+
+    /**
+     * ============================================================================
+     * محرك الرسم البيكسل (Pixel Art Renderer)
+     * ============================================================================
+     */
+    function draw() {
+      const theme = COLOR_THEMES[themeIndex];
+
+      ctx.save();
+      if (screenShake > 0) {
+        const sx = (Math.random() - 0.5) * screenShake;
+        const sy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(sx, sy);
+      }
+
+      // 1. رسم خلفية العالم العلوي والعالم السفلي
+      ctx.fillStyle = theme.topBg;
+      ctx.fillRect(0, 0, width, lineY);
+
+      ctx.fillStyle = theme.bottomBg;
+      ctx.fillRect(0, lineY, width, height - lineY);
+
+      // 2. رسم شبكة بيكسل متحركة لإعطاء إحساس بالسرعة
+      const gridSize = 40;
+      ctx.lineWidth = 2;
+
+      ctx.strokeStyle = theme.topGrid;
+      ctx.beginPath();
+      for (let x = -bgScroll; x < width; x += gridSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, lineY);
+      }
+      for (let y = lineY - gridSize; y > 0; y -= gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = theme.bottomGrid;
+      ctx.beginPath();
+      for (let x = -bgScroll; x < width; x += gridSize) {
+        ctx.moveTo(x, lineY);
+        ctx.lineTo(x, height);
+      }
+      for (let y = lineY + gridSize; y < height; y += gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+
+      // 3. رسم "خط النبض" المركزي المتوهج
+      ctx.shadowBlur = 16 + pulseWave * 18;
+      ctx.shadowColor = theme.lineColor;
+      ctx.fillStyle = theme.lineColor;
+      const lineThickness = 6 + pulseWave * 4;
+      ctx.fillRect(0, lineY - lineThickness / 2, width, lineThickness);
+      ctx.shadowBlur = 0;
+
+      // نقاط بيكسل تتحرك على طول الخط المركزي
+      ctx.fillStyle = '#ffffff';
+      for (let x = -bgScroll * 2; x < width; x += 80) {
+        ctx.fillRect(x, lineY - 2, 12, 4);
+      }
+
+      // 4. رسم شظايا الطاقة (Collectible Shards) بشكل معين بيكسل
+      for (const s of shards) {
+        const sy = s.isTop
+          ? lineY - 26 + Math.sin(s.bobOffset) * 4
+          : lineY + 26 + Math.sin(s.bobOffset) * 4;
+
+        ctx.save();
+        ctx.translate(Math.floor(s.x), Math.floor(sy));
+        ctx.fillStyle = theme.shardColor;
+        // رسم معين بأسلوب البيكسل
+        ctx.fillRect(-4, -10, 8, 20);
+        ctx.fillRect(-10, -4, 20, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
+
+      // 5. رسم العقبات (مسامير بيكسل وكتل ليزر)
+      for (const obs of obstacles) {
+        const color = obs.isTop ? theme.spikeTop : theme.spikeBottom;
+        ctx.fillStyle = color;
+
+        if (obs.type === 'spike') {
+          const spikeCount = Math.max(1, Math.floor(obs.width / 26));
+          const singleW = obs.width / spikeCount;
+          for (let k = 0; k < spikeCount; k++) {
+            const sx = obs.x + k * singleW;
+            // رسم مثلث مسنن بأسلوب درجات البيكسل
+            const steps = 4;
+            for (let st = 0; st < steps; st++) {
+              const ratio = (steps - st) / steps;
+              const w = singleW * ratio;
+              const h = obs.height / steps;
+              const drawX = sx + (singleW - w) / 2;
+              const drawY = obs.isTop
+                ? lineY - (st + 1) * h
+                : lineY + st * h;
+              ctx.fillRect(Math.floor(drawX), Math.floor(drawY), Math.ceil(w), Math.ceil(h));
+            }
+          }
+        } else {
+          // كتلة ليزر بيكسل مع إطار داخلي مضيء
+          const drawY = obs.isTop ? lineY - obs.height : lineY;
+          ctx.fillRect(Math.floor(obs.x), Math.floor(drawY), obs.width, obs.height);
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.fillRect(Math.floor(obs.x + 6), Math.floor(drawY + 6), obs.width - 12, obs.height - 12);
+        }
+      }
+
+      // 6. رسم ذيل الشرارة (Pixel Trail)
+      for (const t of player.trail) {
+        if (t.alpha <= 0) continue;
+        ctx.globalAlpha = Math.max(0, t.alpha * 0.55);
+        ctx.fillStyle = t.isTop ? theme.sparkTop : theme.sparkBottom;
+        ctx.fillRect(Math.floor(t.x + 3), Math.floor(t.y + 3), player.size - 6, player.size - 6);
+      }
+      ctx.globalAlpha = 1;
+
+      // 7. رسم الشرارة الضوئية (اللاعب)
+      if (gameState !== 'GAMEOVER') {
+        const sparkColor = player.isTop ? theme.sparkTop : theme.sparkBottom;
+        const w = player.size * player.scaleX;
+        const h = player.size * player.scaleY;
+        const drawX = player.x + (player.size - w) / 2;
+        const drawY = player.isTop ? lineY - h : lineY;
+
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = sparkColor;
+        ctx.fillStyle = sparkColor;
+        ctx.fillRect(Math.floor(drawX), Math.floor(drawY), Math.ceil(w), Math.ceil(h));
+        ctx.shadowBlur = 0;
+
+        // قلب الشرارة الأبيض وعين بيكسل صغيرة تعطيها حياة
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(
+          Math.floor(drawX + w * 0.25),
+          Math.floor(drawY + h * 0.25),
+          Math.ceil(w * 0.5),
+          Math.ceil(h * 0.5)
+        );
+      }
+
+      // 8. رسم جزيئات البيكسل المتطايرة
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.floor(p.x), Math.floor(p.y), p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // 9. رسم النصوص التشجيعية الطافية (+50، تفادي وشيك)
+      ctx.font = '800 16px Cairo, sans-serif';
+      ctx.textAlign = 'center';
+      for (const ft of floatingTexts) {
+        ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+        ctx.fillStyle = '#020617';
+        ctx.fillText(ft.text, ft.x + 2, ft.y + 2);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+    }
+
+    // حلقة الرسوم المتحركة الرئيسية
+    let lastTime = 0;
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+      lastTime = timestamp;
+
+      update(dt);
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    /**
+     * ============================================================================
+     * التحكم والتفاعل (لوحة المفاتيح، الفأرة، واللمس على الهواتف)
+     * ============================================================================
+     */
+    function handleActionInput(e) {
+      if (e && e.target && (e.target.tagName === 'BUTTON')) return;
+      if (gameState === 'PLAYING') {
+        switchLane();
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+        e.preventDefault();
+        if (gameState === 'PLAYING') {
+          switchLane();
+        } else if (gameState === 'MENU') {
+          startNewGame();
+        } else if (gameState === 'GAMEOVER' && !gameoverScreen.classList.contains('hidden')) {
+          startNewGame();
+        }
+      }
+    });
+
+    canvas.addEventListener('mousedown', handleActionInput);
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      handleActionInput(e);
+    }, { passive: false });
+
+    function startNewGame() {
+      audio.init();
+      resetGame();
+      gameState = 'PLAYING';
+      startScreen.classList.add('hidden');
+      gameoverScreen.classList.add('hidden');
+      audio.playSwitch(true);
+    }
+
+    startBtn.addEventListener('click', startNewGame);
+    restartBtn.addEventListener('click', startNewGame);
+
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.init();
+      const isMuted = audio.toggleMute();
+      muteBtn.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    // بدء التشغيل عند اكتمال تحميل الصفحة
+    window.onload = function () {
+      resizeCanvas();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
+```
